@@ -19,6 +19,11 @@ import ArrowRightAltIcon from '@mui/icons-material/ArrowRightAlt'
 import AddIcon from '@mui/icons-material/Add'
 import { BarChart } from '@mui/x-charts/BarChart'
 import { LineChart } from '@mui/x-charts/LineChart'
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
 
 export default Scenarios
 
@@ -41,6 +46,8 @@ function Scenarios({ onModelSelected }) {
   const [newDesc, setNewDesc] = useState('')
   const [newKeyProp, setNewKeyProp] = useState('')
   const [newKeyAsset, setNewKeyAsset] = useState('')
+  const [open, setOpen] = useState(false)
+  const [importModelId, setImportModelId] = useState('')
 
   try {
     var loaded = JSON.parse(localStorage.getItem('storedModels')) || []
@@ -99,6 +106,54 @@ function Scenarios({ onModelSelected }) {
     setModels(storedModels)
   }
 
+  function importModel() {
+    if (importModelId) {
+      const modelToImport = models.find(model => model.id === importModelId);
+      console.log(modelToImport)
+      if (modelToImport) {
+        selectModel(modelToImport.id);
+      }
+    }
+  }
+
+  const handleClickOpen = (id) => {
+    setOpen(true);
+    selectModel(id)
+  };
+
+  const handleCancel = () => {
+    setOpen(false);
+  };
+
+  function handleDelete() {
+    // deleting threats
+    var loadedTMs = JSON.parse(localStorage.getItem("threatModels"));
+    const updatedTMs = Object.keys(loadedTMs).reduce((obj, key) => {
+      if (key !== selectedModel) obj[key] = loadedTMs[key];
+      return obj;
+    }, {});
+    localStorage.setItem("threatModels", JSON.stringify(updatedTMs));
+    // deleting risk scenarios
+    const riskScenarios = JSON.parse(
+      localStorage.getItem("riskScenarios") || "[]"
+    );
+    const updatedRiskScenarios = riskScenarios.filter(
+      (scenario) => scenario.model !== selectedModel
+    );
+    localStorage.setItem("riskScenarios", JSON.stringify(updatedRiskScenarios));
+
+    var storedModels = JSON.parse(localStorage.getItem("storedModels")) || [];
+    const updatedModels = storedModels.filter(
+      (model) => model.id !== selectedModel
+    );
+    localStorage.setItem("storedModels", JSON.stringify(updatedModels));
+    setModels(updatedModels);
+    selectModel("");
+    setNewName("");
+    setNewDesc("");
+    selectModelInfo("");
+    setOpen(false);
+  };
 
   function Saved(props) {
     var storedModels = props.storedModels.sort((a, b) => a.date < b.date)
@@ -124,7 +179,31 @@ function Scenarios({ onModelSelected }) {
                 <Typography>
                   {model.description}
                 </Typography>
-                <AccordionActions><Button variant="contained" disabled={selectedModel === model.id} onClick={() => { selectModel(model.id) }}>Load</Button></AccordionActions>
+                <AccordionActions>
+                  <Button variant="contained" disabled={selectedModel === model.id} onClick={() => { selectModel(model.id) }}>Load</Button>
+                  <Button variant="contained" onClick={() => handleClickOpen(model.id)}>Delete</Button>
+                    <Dialog
+                      open={open}
+                      onClose={handleCancel}
+                      aria-labelledby="alert-dialog-title"
+                      aria-describedby="alert-dialog-description"
+                    >
+                      <DialogTitle id="alert-dialog-title">
+                        {"Delete Model"}
+                      </DialogTitle>
+                      <DialogContent>
+                        <DialogContentText id="alert-dialog-description">
+                          This action deletes the threat model diagram and associated risk analysis. Are you sure?
+                        </DialogContentText>
+                      </DialogContent>
+                      <DialogActions>
+                        <Button variant="contained" onClick={handleCancel} autoFocus>Cancel</Button>
+                        <Button variant="contained" onClick={handleDelete} >
+                          Delete
+                        </Button>
+                      </DialogActions>
+                    </Dialog>
+                </AccordionActions>
               </AccordionDetails>
             </Accordion>
           )
@@ -197,8 +276,31 @@ function Scenarios({ onModelSelected }) {
                   <FormHelperText>Optional: Define the most critical asset</FormHelperText>
                 </FormControl>
               </Box>
-
-              <Button variant="contained" onClick={createModel} >Create</Button>
+              <Box sx={{ display: 'flex', gap: '1em' }}>
+                <Button variant="contained" onClick={createModel} autoFocus>Create</Button>
+                <FormControl sx={{ m: 0, minWidth: 120, flexGrow: 1 }}>
+                  <InputLabel id="import-model"><em>Select Model</em></InputLabel>
+                  <Select
+                    labelId="import-model"
+                    id="import-model-helper"
+                    value={importModelId}
+                    onChange={(e) => { setImportModelId(e.target.value) }}
+                    label="Import Model">
+                    <MenuItem value="">
+                      <em>None</em>
+                    </MenuItem>
+                    {models.map(model => (
+                      <MenuItem key={model.id} value={model.id}>
+                        {model.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>Select a model to import</FormHelperText>
+                </FormControl>
+                <Button variant="contained" onClick={importModel}>
+                  Import
+                </Button>
+                </Box>
             </Box>
           </AccordionDetails>
         </Accordion>
