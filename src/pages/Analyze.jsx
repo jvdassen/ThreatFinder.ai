@@ -12,17 +12,23 @@ import { Typography } from '@mui/material'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import NativeSelect from '@mui/material/NativeSelect';
 import { useState } from 'react'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 
-import { Button,
+import {
+  Button,
   FormControl,
   FormLabel,
   FormGroup,
   FormControlLabel,
   FormHelperText,
   List,
-  InputLabel } from '@mui/material'
+  InputLabel
+} from '@mui/material'
 import assetTaxonomy from './AssetTaxonomy.json'
 import threatTaxonomy from './ThreatTaxonomy.json'
+import { generateThreatReport, previewThreatReport } from '../utils/generateThreatReport'
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import DownloadIcon from '@mui/icons-material/Download';
 
 
 export default Analyze
@@ -52,13 +58,22 @@ function Analyze({ onNrThreats }) {
   var [threatModel, setThreatModel] = useState(loadedTM)
   onNrThreats(threatModel.length)
 
-  function addToThreatModel (newThreat) {
+  function addToThreatModel(newThreat) {
     threatModel.push(newThreat)
     setThreatModel([...threatModel])
-    var storedThreatModels = JSON.parse(localStorage.getItem('threatModels')) || {} 
+    var storedThreatModels = JSON.parse(localStorage.getItem('threatModels')) || {}
     storedThreatModels[selectedModel] = threatModel
     localStorage.setItem('threatModels', JSON.stringify(storedThreatModels))
     onNrThreats(threatModel.length)
+  }
+
+  function removeFromThreatModel(threatId) {
+    const updatedThreatModel = threatModel.filter(t => t.id !== threatId)
+    setThreatModel(updatedThreatModel)
+    var storedThreatModels = JSON.parse(localStorage.getItem('threatModels')) || {}
+    storedThreatModels[selectedModel] = updatedThreatModel
+    localStorage.setItem('threatModels', JSON.stringify(storedThreatModels))
+    onNrThreats(updatedThreatModel.length)
   }
 
   var keyProp = selectedModelInfo.keyProp
@@ -146,10 +161,11 @@ function Analyze({ onNrThreats }) {
                       <AccordionActions>
                         <Button color="secondary" onClick={(e) => {
                           addToThreatModel({
-                            id: Math.random()*1e17,
+                            id: Math.random() * 1e17,
                             threat: k,
                             targetedAsset: asset,
-                            controls: []}) 
+                            controls: []
+                          })
                         }}>Add to Threat Model</Button>
                       </AccordionActions>
                     </AccordionDetails>
@@ -184,10 +200,10 @@ function Analyze({ onNrThreats }) {
               }
               {group.map(asset => {
                 if (asset.assetLifeCycleStage.split(', ').some(function (stage) {
-			if(asset.assetDisplayname === 'Train Model') debugger
-			var stageEnabled = propFilter[stage]
-			return stageEnabled
-		})) {
+                  if (asset.assetDisplayname === 'Train Model') debugger
+                  var stageEnabled = propFilter[stage]
+                  return stageEnabled
+                })) {
                   //  console.log(asset, 'should be displayed', asset.assetLifeCycleStage)
 
                   return (<Accordion>
@@ -215,7 +231,7 @@ function Analyze({ onNrThreats }) {
                 } else {
                   //console.log(asset, 'should NOT be displayed', asset.assetLifeCycleStage)
                   return null
-		}
+                }
               })}
             </Paper>
           </>
@@ -381,24 +397,42 @@ function Analyze({ onNrThreats }) {
           </Box>
         </AccordionDetails>
       </Accordion>
-      <ThreatModel threatModel={threatModel}></ThreatModel>
+      <ThreatModel threatModel={threatModel} modelName={selectedModelInfo?.id || 'Threat Model'} onRemoveThreat={removeFromThreatModel}></ThreatModel>
       {assetList(detectedAssets, selectedModelInfo)}
     </>
   )
 }
 
-export function ThreatModel (props) {
-  var {threatModel} = props
+export function ThreatModel(props) {
+  var { threatModel, modelName, onRemoveThreat } = props
   return (
     <Accordion>
       <AccordionSummary
         expandIcon={<NotesRoundedIcon />}
         sx={{ textTransform: 'capitalize' }}>
-        Threat Model {threatModel.length > 0 ? `(${threatModel.length})` : '(empty)' }
+        Threat Model {threatModel.length > 0 ? `(${threatModel.length})` : '(empty)'}
       </AccordionSummary>
+      <AccordionActions>
+        <Button
+          color="secondary"
+          variant="text"
+          disabled={threatModel.length === 0}
+          startIcon={<VisibilityIcon />}
+          onClick={() => previewThreatReport(threatModel, modelName)}>
+          Preview Report
+        </Button>
+        <Button
+          color="secondary"
+          variant="outlined"
+          disabled={threatModel.length === 0}
+          startIcon={<DownloadIcon />}
+          onClick={() => generateThreatReport(threatModel, modelName)}>
+          Download PDF
+        </Button>
+      </AccordionActions>
       <AccordionDetails>
         <List>
-          { threatModel.map(function renderThreat (threat) {
+          {threatModel.map(function renderThreat(threat) {
             console.log(threat)
             return (
               <Accordion>
@@ -406,20 +440,30 @@ export function ThreatModel (props) {
                   expandIcon={<ExpandMoreIcon />}
                   sx={{ textTransform: 'capitalize' }}>
                   "{threat.threat.Threat}"
-                  <Typography color="secondary" sx={{ml: '.5em', mr: '.5em'}}>@</Typography>
-                  "{threat.targetedAsset.assetDisplayname}" 
-                  <ArrowRightAltIcon color="secondary" sx={{ml: '.5em', mr: '.5em'}}/>
+                  <Typography color="secondary" sx={{ ml: '.5em', mr: '.5em' }}>@</Typography>
+                  "{threat.targetedAsset.assetDisplayname}"
+                  <ArrowRightAltIcon color="secondary" sx={{ ml: '.5em', mr: '.5em' }} />
                   {threat.threat['Potential Impact']}
                 </AccordionSummary>
 
                 <AccordionDetails>
-                  <Typography><span style={{fontStyle: 'italic', marginRight: '1em', opacity: '.5'}}>DESCRIPTION</span>{threat.threat.Description}</Typography>
-                  <Typography><span style={{fontStyle: 'italic', marginRight: '1em', opacity: '.5'}}>CATEGORY</span>{threat.threat['Threat Category']}</Typography> <Typography><span style={{fontStyle: 'italic', marginRight: '1em', opacity: '.5'}}>ASSET</span>{threat.targetedAsset['assetDisplayname']} </Typography>
-                  <Typography><span style={{fontStyle: 'italic', marginRight: '1em', opacity: '.5'}}>ASSET CATEGORY</span>{threat.targetedAsset['assetCategory']}</Typography>
-                  <Typography><span style={{fontStyle: 'italic', marginRight: '1em', opacity: '.5'}}>ASSET LIFE CYCLE</span>{threat.targetedAsset.assetLifeCycleStage}</Typography>
+                  <Typography><span style={{ fontStyle: 'italic', marginRight: '1em', opacity: '.5' }}>DESCRIPTION</span>{threat.threat.Description}</Typography>
+                  <Typography><span style={{ fontStyle: 'italic', marginRight: '1em', opacity: '.5' }}>CATEGORY</span>{threat.threat['Threat Category']}</Typography> <Typography><span style={{ fontStyle: 'italic', marginRight: '1em', opacity: '.5' }}>ASSET</span>{threat.targetedAsset['assetDisplayname']} </Typography>
+                  <Typography><span style={{ fontStyle: 'italic', marginRight: '1em', opacity: '.5' }}>ASSET CATEGORY</span>{threat.targetedAsset['assetCategory']}</Typography>
+                  <Typography><span style={{ fontStyle: 'italic', marginRight: '1em', opacity: '.5' }}>ASSET LIFE CYCLE</span>{threat.targetedAsset.assetLifeCycleStage}</Typography>
                 </AccordionDetails>
+                <AccordionActions>
+                  <Button
+                    color="error"
+                    size="small"
+                    startIcon={<DeleteOutlineIcon />}
+                    onClick={() => onRemoveThreat && onRemoveThreat(threat.id)}>
+                    Remove
+                  </Button>
+                </AccordionActions>
               </Accordion>
-            )})
+            )
+          })
           }
         </List>
       </AccordionDetails>
@@ -430,7 +474,7 @@ function useModeledAssets(diagram, taxonomy) {
   var x = new DOMParser()
   var d = x.parseFromString(diagram.xml, 'text/xml')
   var a = [...d.querySelectorAll('[assetname]')]
-  var [detectedAssets, setAsset] = useState(a.map(function(e) {
+  var [detectedAssets, setAsset] = useState(a.map(function (e) {
     var assetAttr = e.getAttribute('assetname')
     var labelAttr = e.getAttribute('label')
     var displayName = assetAttr
